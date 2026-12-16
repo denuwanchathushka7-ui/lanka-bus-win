@@ -1,0 +1,2426 @@
+height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-panel {
+            background: rgba(10, 16, 28, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .btn-3d {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.65);
+        }
+        .btn-3d:active, .btn-pressed {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+            filter: brightness(1.18);
+        }
+        @keyframes ledGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.5); border-color: #facc15; }
+            50% { box-shadow: 0 0 22px rgba(249, 115, 22, 0.85); border-color: #fb923c; }
+        }
+        .led-board {
+            animation: ledGlow 2.4s infinite;
+        }
+        /* Custom scrollbar for Garage panel */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+        ::-webkit-scrollbar-thumb { background: rgba(250, 204, 21, 0.5); border-radius: 99px; }
+    </style>
+</head>
+<body class="text-white">
+
+<div id="game-container">
+    <!-- Three.js 3D Canvas -->
+    <div id="three-canvas-holder" class="w-full h-full"></div>
+
+    <!-- ==================== DRIVING HUD ==================== -->
+    <div id="driving-hud" class="hidden">
+        <!-- Top HUD Bar -->
+        <header class="absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <!-- Route LED Sign -->
+            <div class="led-board glass-panel rounded-xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto border-2 border-yellow-400">
+                <div id="hud-route-num" class="bg-gradient-to-br from-yellow-400 to-amber-500 text-black font-black px-2.5 py-0.5 rounded-lg text-sm sm:text-base shadow">
+                    177
+                </div>
+                <div class="leading-tight">
+                    <div id="hud-route-si" class="text-yellow-300 font-bold text-xs sm:text-sm">කඩුවෙල - කොල්ලුපිටිය</div>
+                    <div id="hud-route-en" class="text-[10px] text-amber-200/80 uppercase tracking-widest font-semibold">LEVEL 1 • COLOMBO URBAN</div>
+                </div>
+            </div>
+
+            <!-- Route Progress Bar (Center Top on Desktop) -->
+            <div class="hidden lg:flex flex-col items-center glass-panel rounded-xl px-4 py-1.5 min-w-[300px]">
+                <div class="w-full flex justify-between text-[11px] font-bold text-gray-300 mb-1">
+                    <span id="hud-start-town">කඩුවෙල</span>
+                    <span id="hud-next-stop" class="text-yellow-300">ඊළඟ: මාලබේ</span>
+                    <span id="hud-end-town">කොල්ලුපිටිය</span>
+                </div>
+                <div class="w-full h-2.5 bg-gray-950 rounded-full overflow-hidden border border-white/15 p-0.5">
+                    <div id="hud-route-bar" class="h-full bg-gradient-to-r from-yellow-400 via-orange-500 to-red-500 rounded-full transition-all duration-150" style="width: 4%;"></div>
+                </div>
+            </div>
+
+            <!-- Right Stats & Quick Buttons -->
+            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto ml-auto lg:ml-0">
+                <!-- LKR Money -->
+                <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1 border-emerald-500/40">
+                    <span class="text-emerald-400 font-bold text-xs">රු.</span>
+                    <span id="hud-money" class="font-digital text-emerald-300 font-bold text-sm sm:text-base">500</span>
+                </div>
+
+                <!-- Passengers -->
+                <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1 border-sky-500/40">
+                    <span class="text-sm">🧍</span>
+                    <span id="hud-passengers" class="font-digital text-sky-300 font-bold text-sm sm:text-base">12/54</span>
+                </div>
+
+                <!-- Bus Health -->
+                <div class="glass-panel rounded-xl px-2.5 py-1.5 hidden sm:flex items-center gap-1.5">
+                    <span class="text-[11px] text-gray-300 font-semibold">❤️</span>
+                    <div class="w-16 h-2.5 bg-gray-950 rounded-full overflow-hidden border border-white/15">
+                        <div id="hud-health" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-200" style="width: 100%;"></div>
+                    </div>
+                </div>
+
+                <!-- Camera Switch -->
+                <button id="btn-camera" class="glass-panel hover:bg-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-amber-300 flex items-center gap-1 cursor-pointer active:scale-95 transition" title="Camera (C)">
+                    <span>🎥</span>
+                    <span id="cam-label" class="hidden md:inline">CHASE</span>
+                </button>
+
+                <!-- Sound Toggle -->
+                <button id="btn-sound" class="glass-panel hover:bg-white/15 rounded-xl px-2.5 py-1.5 text-xs cursor-pointer active:scale-95 transition" title="Mute/Unmute">
+                    🔊
+                </button>
+
+                <!-- Return to Menu / Garage -->
+                <button id="btn-exit-drive" class="glass-panel hover:bg-red-500/30 border-red-500/40 rounded-xl px-2.5 py-1.5 text-xs font-bold text-red-300 cursor-pointer active:scale-95 transition" title="Menu & Garage">
+                    🏠
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic Floating Prompts -->
+        <div id="prompt-banner" class="hidden pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92vw]">
+            <div id="prompt-text" class="glass-panel border-2 border-yellow-400 text-yellow-300 px-5 py-2 rounded-full font-bold text-xs sm:text-sm shadow-2xl text-center">
+                🚏 බස් නැවතුම ළඟයි! වේගය අඩු කර කහ කොටුවේ නවත්වන්න.
+            </div>
+        </div>
+
+        <!-- Boarding Progress Card -->
+        <div id="boarding-card" class="hidden pointer-events-none absolute top-32 left-1/2 -translate-x-1/2 z-20 glass-panel border-2 border-emerald-400 rounded-2xl px-5 py-3 text-center shadow-2xl">
+            <div class="text-xs sm:text-sm font-bold text-emerald-300 mb-1.5">🚪 දොර විවෘතයි — මගීන් නංවා ගනිමින්...</div>
+            <div class="w-48 sm:w-56 h-3 bg-gray-950 rounded-full overflow-hidden border border-emerald-500/40 mx-auto">
+                <div id="boarding-progress" class="h-full bg-gradient-to-r from-emerald-400 to-lime-300 transition-all duration-75" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- Floating Event Feed -->
+        <div id="toast-feed" class="pointer-events-none absolute bottom-28 left-4 z-20 flex flex-col gap-1.5 max-w-xs"></div>
+
+        <!-- Digital Speedometer & Elevation Gauge -->
+        <div class="pointer-events-none absolute bottom-28 right-4 z-20 glass-panel rounded-2xl px-4 py-2.5 border border-amber-400/40 text-right shadow-xl">
+            <div class="flex items-center justify-end gap-2 text-[10px] text-gray-400 uppercase tracking-wider font-bold">
+                <span id="hud-altitude" class="text-sky-300">ALT: 15m</span>
+                <span>• SPEED</span>
+            </div>
+            <div class="flex items-baseline justify-end gap-1">
+                <span id="hud-speed" class="font-digital text-3xl sm:text-4xl font-black text-amber-400">0</span>
+                <span class="text-xs font-bold text-amber-200">KM/H</span>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-1 text-[11px]">
+                <span id="door-indicator" class="px-2 py-0.5 rounded bg-red-500/30 text-red-300 border border-red-500/40 font-bold">🚪 CLOSED</span>
+                <span id="gear-indicator" class="px-2 py-0.5 rounded bg-sky-500/30 text-sky-300 border border-sky-500/40 font-digital font-bold">D</span>
+            </div>
+        </div>
+
+        <!-- Bottom Controls Bar -->
+        <footer class="absolute bottom-0 left-0 right-0 z-20 p-2.5 sm:p-3.5 flex items-center justify-between gap-2 bg-gradient-to-t from-black/95 via-black/60 to-transparent">
+            <!-- Steering Left / Right -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="ctrl-left" class="btn-3d w-14 h-14 sm:w-16 sm:h-16 rounded-2xl glass-panel border-2 border-white/25 flex items-center justify-center text-2xl font-black active:bg-white/20" aria-label="Steer Left">
+                    ◀
+                </button>
+                <button id="ctrl-right" class="btn-3d w-14 h-14 sm:w-16 sm:h-16 rounded-2xl glass-panel border-2 border-white/25 flex items-center justify-center text-2xl font-black active:bg-white/20" aria-label="Steer Right">
+                    ▶
+                </button>
+            </div>
+
+            <!-- Center Action Buttons: Musical Horn & Passenger Door -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="ctrl-horn" class="btn-3d px-4 sm:px-6 h-14 sm:h-16 rounded-2xl bg-gradient-to-b from-yellow-400 via-amber-500 to-orange-600 border-2 border-yellow-200 text-black font-black flex flex-col items-center justify-center shadow-xl cursor-pointer">
+                    <span class="text-base sm:text-lg leading-none">📯 HORN</span>
+                    <span class="text-[10px] font-bold">හෝන් (H)</span>
+                </button>
+
+                <button id="ctrl-door" class="btn-3d px-3.5 sm:px-5 h-14 sm:h-16 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-2 border-sky-300 text-white font-black flex flex-col items-center justify-center shadow-xl cursor-pointer">
+                    <span class="text-base sm:text-lg leading-none">🚪 DOOR</span>
+                    <span class="text-[10px] font-bold text-sky-100">දොර (D)</span>
+                </button>
+            </div>
+
+            <!-- Brake & Accelerator Pedals -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="ctrl-brake" class="btn-3d w-16 h-14 sm:w-20 sm:h-16 rounded-2xl bg-gradient-to-b from-red-500 to-red-800 border-2 border-red-300 flex flex-col items-center justify-center font-black shadow-xl">
+                    <span class="text-xs sm:text-sm">BRAKE</span>
+                    <span class="text-[10px] text-red-100">තිරිංග (↓)</span>
+                </button>
+                <button id="ctrl-gas" class="btn-3d w-16 h-14 sm:w-20 sm:h-16 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-800 border-2 border-emerald-300 flex flex-col items-center justify-center font-black shadow-xl">
+                    <span class="text-xs sm:text-sm">GAS</span>
+                    <span class="text-[10px] text-emerald-100">වේගය (↑)</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== MAIN MENU & LEVEL SELECT ==================== -->
+    <div id="main-menu" class="absolute inset-0 z-30 bg-gradient-to-b from-black/70 via-black/50 to-black/85 backdrop-blur-sm flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
+        <!-- Top Header -->
+        <div class="flex flex-wrap items-center justify-between gap-3 max-w-5xl w-full mx-auto">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-yellow-400 text-black font-black px-3 py-0.5 rounded-full text-xs mb-1 shadow">
+                    <span>🇱🇰</span>
+                    <span>PRO 3D EDITION</span>
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight drop-shadow-lg">ලංකා බස් සිමියුලේටර් 3D</h1>
+                <p class="text-xs sm:text-sm text-amber-300 font-semibold">කොළඹ සිට නුවරඑළිය දක්වා සැබෑ අත්දැකීම</p>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <!-- Bank Balance -->
+                <div class="glass-panel border-2 border-emerald-400/60 rounded-2xl px-4 py-2 flex items-center gap-2 shadow-xl">
+                    <span class="text-xl">💰</span>
+                    <div>
+                        <div class="text-[10px] text-emerald-200 uppercase font-bold">මුළු මුදල් (Balance)</div>
+                        <div id="menu-money" class="font-digital text-lg sm:text-xl font-black text-emerald-400">Rs. 500</div>
+                    </div>
+                </div>
+
+                <!-- Open 3D Modification Garage Button -->
+                <button id="btn-open-garage" class="btn-3d bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:brightness-110 border-2 border-yellow-300 text-white font-black px-4 sm:px-5 py-2.5 rounded-2xl flex items-center gap-2 shadow-xl cursor-pointer">
+                    <span class="text-xl">🔧</span>
+                    <div class="text-left leading-tight">
+                        <div class="text-xs sm:text-sm">3D GARAGE</div>
+                        <div class="text-[10px] text-yellow-200 font-semibold">බස් Modify කරන්න</div>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Level Selection Cards -->
+        <div class="max-w-5xl w-full mx-auto my-4">
+            <h2 class="text-sm sm:text-base font-bold text-gray-200 mb-3 flex items-center gap-2">
+                <span>🗺️</span>
+                <span>ගමන් මාර්ගය තෝරන්න (SELECT LEVEL / ROUTE):</span>
+            </h2>
+
+            <div id="level-cards-container" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Dynamically rendered Level 1, Level 2, Level 3 cards -->
+            </div>
+        </div>
+
+        <!-- Bottom Controls Guide -->
+        <div class="max-w-5xl w-full mx-auto glass-panel rounded-2xl p-3 text-center text-xs text-gray-300 flex flex-wrap items-center justify-center gap-4 border border-white/10">
+            <span>🚌 <strong class="text-yellow-300">Drive:</strong> W A S D / Arrows</span>
+            <span>🚪 <strong class="text-sky-300">Door:</strong> D (බස් හෝල්ට් වලදී)</span>
+            <span>📯 <strong class="text-amber-300">VIP Horn:</strong> H / Space</span>
+            <span>🎥 <strong class="text-purple-300">Camera:</strong> C (Cockpit / Chase)</span>
+        </div>
+    </div>
+
+    <!-- ==================== 3D MODIFICATION GARAGE OVERLAY ==================== -->
+    <div id="garage-ui" class="hidden absolute inset-0 z-30 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+        <!-- Garage Top Bar -->
+        <div class="flex items-center justify-between gap-2 pointer-events-auto">
+            <button id="btn-close-garage" class="btn-3d glass-panel hover:bg-white/15 border-2 border-white/25 px-4 py-2 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer">
+                <span>⬅</span>
+                <span>ආපසු (BACK TO MENU)</span>
+            </button>
+
+            <div class="glass-panel border border-yellow-400/50 px-4 py-1.5 rounded-2xl text-center">
+                <div class="text-xs sm:text-base font-black text-yellow-300">🔧 LANKA VIP BUS GARAGE</div>
+                <div class="text-[10px] text-gray-300">තිරය මත ඇද බස් රථය වටේට කරකවා බලන්න</div>
+            </div>
+
+            <div class="glass-panel border-2 border-emerald-400/60 rounded-2xl px-4 py-1.5 flex items-center gap-2">
+                <span class="text-emerald-400 font-bold text-xs">රු.</span>
+                <span id="garage-money" class="font-digital text-base sm:text-lg font-black text-emerald-300">500</span>
+            </div>
+        </div>
+
+        <!-- Garage Right/Bottom Customization Panel -->
+        <div class="pointer-events-auto ml-auto w-full md:w-[400px] glass-panel border-2 border-amber-400/40 rounded-3xl p-4 shadow-2xl max-h-[56vh] md:max-h-[78vh] overflow-y-auto">
+            <!-- Category Tabs -->
+            <div class="grid grid-cols-4 gap-1.5 bg-black/50 p-1 rounded-xl mb-3 text-[11px] font-bold">
+                <button class="garage-tab active bg-yellow-400 text-black py-1.5 rounded-lg cursor-pointer" data-tab="paint">🎨 පාට</button>
+                <button class="garage-tab text-gray-300 hover:text-white py-1.5 rounded-lg cursor-pointer" data-tab="lights">💡 Lights</button>
+                <button class="garage-tab text-gray-300 hover:text-white py-1.5 rounded-lg cursor-pointer" data-tab="wheels">🛞 රෝද</button>
+                <button class="garage-tab text-gray-300 hover:text-white py-1.5 rounded-lg cursor-pointer" data-tab="perf">⚡ එන්ජින්</button>
+            </div>
+
+            <!-- Garage Items Container -->
+            <div id="garage-items-list" class="space-y-2.5">
+                <!-- Populated dynamically by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== LEVEL COMPLETE / GAME OVER MODAL ==================== -->
+    <div id="end-modal" class="hidden absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="max-w-md w-full glass-panel border-2 border-yellow-400 rounded-3xl p-6 text-center shadow-2xl">
+            <div id="end-icon" class="text-5xl mb-2">🏆🚌</div>
+            <h2 id="end-title" class="text-2xl font-black text-emerald-400 mb-1">ගමන සාර්ථකයි!</h2>
+            <p id="end-subtitle" class="text-xs sm:text-sm text-gray-300 mb-4">ඊළඟ Level එක විවෘත විය!</p>
+
+            <div class="grid grid-cols-2 gap-3 bg-black/60 p-4 rounded-2xl border border-white/10 mb-5">
+                <div>
+                    <div class="text-[11px] text-gray-400">මෙම ගමනේ ආදායම</div>
+                    <div id="end-trip-money" class="font-digital text-lg font-black text-emerald-400">+Rs. 0</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-gray-400">මුළු බැංකු ශේෂය</div>
+                    <div id="end-total-money" class="font-digital text-lg font-black text-yellow-400">Rs. 0</div>
+                </div>
+                <div class="col-span-2 border-t border-white/10 pt-2"><!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lanka Bus Simulator 3D - Pro Edition (Garage & Nuwara Eliya)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans Sinhala', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            background-color: #070b14;
+            margin: 0;
+            padding: 0;
+        }
+        .font-digital {
+            font-family: 'Orbitron', monospace;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+                    <div class="text-[11px] text-gray-400">මගීන් (Passengers Carried)</div>
+                    <div id="end-passengers" class="font-digital text-base font-bold text-sky-400">0</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-end-garage" class="py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black text-sm shadow-xl cursor-pointer active:scale-95 transition">
+                    🔧 GARAGE යන්න
+                </button>
+                <button id="btn-end-menu" class="py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-black font-black text-sm shadow-xl cursor-pointer active:scale-95 transition">
+                    🗺️ LEVELS / NEXT
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * LANKA BUS SIMULATOR 3D - PRO EDITION
+ * Features:
+ * 1. 3 Levels: Level 1 (177 Kaduwela-Kollupitiya), Level 2 (01 Colombo-Kandy Foothills), Level 3 (79 Nuwara Eliya Misty Mountains)
+ * 2. Interactive 3D Bus Modification Garage with Live 3D Turntable, Paint Liveries, Roof LED Lightbar, Neon Underglow, Rims & Engine Upgrades
+ * 3. Authentic Multi-Part 3D Sri Lankan Traffic: Bajaj RE Tuk-Tuk, Toyota KDH Van, Cars, Rival CTB/Private Buses, Tata Lorry
+ * 4. Winding Mountain Curves, Elevation Hills, Tea Plantations, Waterfalls & Mist in Nuwara Eliya!
+ */
+
+// ==========================================
+// 1. PERSISTENT PLAYER PROFILE & UPGRADES
+// ==========================================
+const DEFAULT_SAVE = {
+    money: 650,
+    unlockedLevel: 1,
+    ownedItems: ['paint_red', 'lights_none', 'wheels_std', 'perf_stock'],
+    equipped: {
+        paint: 'paint_red',
+        lights: 'lights_none',
+        wheels: 'wheels_std',
+        perf: 'perf_stock'
+    }
+};
+
+let playerSave = loadSaveData();
+
+function loadSaveData() {
+    try {
+        const raw = localStorage.getItem('lanka_bus_3d_pro_v1');
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+                ...DEFAULT_SAVE,
+                ...parsed,
+                equipped: { ...DEFAULT_SAVE.equipped, ...(parsed.equipped || {}) }
+            };
+        }
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_SAVE));
+}
+
+function saveProgress() {
+    try {
+        localStorage.setItem('lanka_bus_3d_pro_v1', JSON.stringify(playerSave));
+    } catch (e) {}
+}
+
+// ==========================================
+// 2. LEVEL DEFINITIONS & GARAGE CATALOG
+// ==========================================
+const LEVELS = [
+    {
+        id: 1,
+        routeNum: '177',
+        nameSi: 'කඩුවෙල - කොල්ලුපිටිය',
+        nameEn: 'Colombo Urban Highway',
+        descSi: 'තැනිතලා නාගරික මාර්ගය, පොල් ගස් සහ කොළඹ වාහන තදබදය.',
+        startTown: 'කඩුවෙල',
+        endTown: 'කොල්ලුපිටිය',
+        distance: 2400,
+        unlockCost: 0,
+        curveAmp: 0.15,      // Gentle urban bends
+        hillAmp: 0.2,        // Flat road
+        skyColor: 0xf97316,  // Tropical Sunset
+        fogColor: 0xfb923c,
+        fogDensity: 0.0042,
+        groundColor: 0x15803d,
+        biome: 'urban',
+        stops: [
+            { si: 'මාලබේ', en: 'MALABE', fare: 150 },
+            { si: 'බත්තරමුල්ල', en: 'BATTARAMULLA', fare: 180 },
+            { si: 'රාජගිරිය', en: 'RAJAGIRIYA', fare: 210 },
+            { si: 'කොල්ලුපිටිය', en: 'KOLLUPITIYA', fare: 260 }
+        ]
+    },
+    {
+        id: 2,
+        routeNum: '01',
+        nameSi: 'කොළඹ - මහනුවර (කඩුගන්නාව)',
+        nameEn: 'Kandy Foothills & Kadugannawa',
+        descSi: 'කඳු පාමුල වංගු සහිත මාර්ගය, පලතුරු කඩ සහ හරිත කඳු වැටි.',
+        startTown: 'කෑගල්ල',
+        endTown: 'මහනුවර',
+        distance: 3000,
+        unlockCost: 1200,
+        curveAmp: 0.85,      // Winding Kadugannawa curves
+        hillAmp: 1.6,        // Rolling hills
+        skyColor: 0x38bdf8,  // Crisp Highland Morning
+        fogColor: 0xbae6fd,
+        fogDensity: 0.0048,
+        groundColor: 0x166534,
+        biome: 'kandy',
+        stops: [
+            { si: 'මාවනැල්ල', en: 'MAWANELLA', fare: 220 },
+            { si: 'කඩුගන්නාව', en: 'KADUGANNAWA', fare: 260 },
+            { si: 'පේරාදෙණිය', en: 'PERADENIYA', fare: 300 },
+            { si: 'මහනුවර', en: 'KANDY', fare: 360 }
+        ]
+    },
+    {
+        id: 3,
+        routeNum: '79',
+        nameSi: 'මහනුවර - නුවරඑළිය (කඳුකර)',
+        nameEn: 'Nuwara Eliya Misty Mountains',
+        descSi: 'අධික වංගු, කඳු නැගීම්, මීදුම, තේ වතු සහ දිය ඇලි සහිත සුන්දර මාර්ගය!',
+        startTown: 'ගම්පොළ',
+        endTown: 'නුවරඑළිය',
+        distance: 3600,
+        unlockCost: 2500,
+        curveAmp: 1.55,      // Dramatic hairpin mountain curves!
+        hillAmp: 3.4,        // Steep mountain climbs & descents!
+        skyColor: 0x94a3b8,  // Misty Nuwara Eliya Cool Sky
+        fogColor: 0xcbd5e1,
+        fogDensity: 0.0092,  // Mountain mist!
+        groundColor: 0x14532d, // Deep Tea Estate Emerald Green
+        biome: 'nuwaraeliya',
+        stops: [
+            { si: 'පුස්සැල්ලාව', en: 'PUSSELLAWA', fare: 320 },
+            { si: 'රම්බොඩ දියඇල්ල', en: 'RAMBODA FALLS', fare: 380 },
+            { si: 'ලබුකැලේ තේවත්ත', en: 'LABOOKELLIE', fare: 440 },
+            { si: 'නුවරඑළිය', en: 'NUWARA ELIYA', fare: 550 }
+        ]
+    }
+];
+
+const GARAGE_CATALOG = {
+    paint: [
+        { id: 'paint_red', name: 'Classic Lanka Red & Gold', price: 0, primary: '#dc2626', stripe1: '#facc15', stripe2: '#f97316', roof: '#fef08a' },
+        { id: 'paint_blue', name: 'Royal Blue Express', price: 450, primary: '#1d4ed8', stripe1: '#38bdf8', stripe2: '#ffffff', roof: '#e0f2fe' },
+        { id: 'paint_green', name: 'Nuwara Eliya Tea Emerald', price: 700, primary: '#15803d', stripe1: '#a3e635', stripe2: '#fef08a', roof: '#dcfce7' },
+        { id: 'paint_vip_black', name: 'Midnight Black & Gold VIP', price: 1100, primary: '#111827', stripe1: '#facc15', stripe2: '#d97706', roof: '#1f2937' },
+        { id: 'paint_white_ac', name: 'Super Luxury White AC', price: 1500, primary: '#f8fafc', stripe1: '#0284c7', stripe2: '#ef4444', roof: '#ffffff' }
+    ],
+    lights: [
+        { id: 'lights_none', name: 'Standard Factory Lights', price: 0, roofBar: false, underglow: null },
+        { id: 'lights_roof', name: 'VIP Roof LED Lightbar + Spoiler', price: 550, roofBar: true, underglow: null },
+        { id: 'lights_cyan', name: 'VIP Lightbar + Cyan Underglow', price: 950, roofBar: true, underglow: 0x00ffff },
+        { id: 'lights_gold', name: 'Super VIP Lightbar + Gold Neon', price: 1350, roofBar: true, underglow: 0xfacc15 }
+    ],
+    wheels: [
+        { id: 'wheels_std', name: 'Standard Steel Rims', price: 0, rimColor: 0x94a3b8, metalness: 0.4 },
+        { id: 'wheels_chrome', name: 'Mirror Chrome Alloy Rims', price: 500, rimColor: 0xf8fafc, metalness: 0.95 },
+        { id: 'wheels_gold', name: '24K Gold Sport Alloy Rims', price: 900, rimColor: 0xfacc15, metalness: 0.9 }
+    ],
+    perf: [
+        { id: 'perf_stock', name: 'Stock Leyland Diesel (85 km/h)', price: 0, maxSpeed: 23.5, accel: 12.0, brake: 21.0 },
+        { id: 'perf_turbo', name: 'Intercooler Turbo Stage 1 (105 km/h)', price: 800, maxSpeed: 29.0, accel: 16.5, brake: 26.0 },
+        { id: 'perf_pro', name: 'Mountain King V8 Turbo (125 km/h)', price: 1600, maxSpeed: 34.5, accel: 21.0, brake: 32.0 }
+    ]
+};
+
+function getEquippedSpec(category) {
+    const id = playerSave.equipped[category];
+    return GARAGE_CATALOG[category].find(item => item.id === id) || GARAGE_CATALOG[category][0];
+}
+
+// ==========================================
+// 3. WEB AUDIO API - BUS ENGINE & VIP HORN
+// ==========================================
+class SriLankaBusAudio {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.engineOsc = null;
+        this.engineSub = null;
+        this.engineGain = null;
+        this.hornActive = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.setupEngine();
+    }
+
+    setupEngine() {
+        if (!this.ctx || this.engineOsc) return;
+        try {
+            this.engineOsc = this.ctx.createOscillator();
+            this.engineSub = this.ctx.createOscillator();
+            this.engineGain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+
+            this.engineOsc.type = 'sawtooth';
+            this.engineOsc.frequency.value = 38;
+            this.engineSub.type = 'triangle';
+            this.engineSub.frequency.value = 19;
+
+            filter.type = 'lowpass';
+            filter.frequency.value = 140;
+            this.engineGain.gain.value = 0;
+
+            this.engineOsc.connect(filter);
+            this.engineSub.connect(filter);
+            filter.connect(this.engineGain);
+            this.engineGain.connect(this.ctx.destination);
+
+            this.engineOsc.start();
+            this.engineSub.start();
+        } catch (e) {}
+    }
+
+    updateEngine(speedNorm, active) {
+        if (!this.ctx || !this.engineGain) return;
+        if (this.muted || !active) {
+            this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+            return;
+        }
+        const freq = 36 + speedNorm * 78;
+        const gain = 0.04 + speedNorm * 0.055;
+        this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.08);
+        this.engineSub.frequency.setTargetAtTime(freq * 0.5, this.ctx.currentTime, 0.08);
+        this.engineGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.08);
+    }
+
+    playMusicalHorn() {
+        if (this.muted || this.hornActive) return;
+        this.init();
+        this.hornActive = true;
+
+        const now = this.ctx.currentTime;
+        const notes = [
+            { t: 0.00, d: 0.10, f1: 392.00, f2: 493.88 },
+            { t: 0.12, d: 0.10, f1: 440.00, f2: 554.37 },
+            { t: 0.24, d: 0.10, f1: 493.88, f2: 622.25 },
+            { t: 0.36, d: 0.18, f1: 523.25, f2: 659.25 },
+            { t: 0.57, d: 0.10, f1: 493.88, f2: 622.25 },
+            { t: 0.70, d: 0.42, f1: 523.25, f2: 659.25 }
+        ];
+
+        notes.forEach(n => {
+            const o1 = this.ctx.createOscillator();
+            const o2 = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o1.type = 'sawtooth';
+            o2.type = 'square';
+            o1.frequency.setValueAtTime(n.f1, now + n.t);
+            o2.frequency.setValueAtTime(n.f2, now + n.t);
+            g.gain.setValueAtTime(0.001, now + n.t);
+            g.gain.linearRampToValueAtTime(0.13, now + n.t + 0.018);
+            g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+            o1.connect(g);
+            o2.connect(g);
+            g.connect(this.ctx.destination);
+            o1.start(now + n.t);
+            o2.start(now + n.t);
+            o1.stop(now + n.t + n.d + 0.02);
+            o2.stop(now + n.t + n.d + 0.02);
+        });
+
+        setTimeout(() => { this.hornActive = false; }, 1150);
+    }
+
+    playAirBrake() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const len = Math.floor(this.ctx.sampleRate * 0.2);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.06));
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 2600;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.1, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(now);
+    }
+
+    playDoorPneumatic() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(185, now);
+        osc.frequency.linearRampToValueAtTime(92, now + 0.28);
+        g.gain.setValueAtTime(0.12, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.31);
+    }
+
+    playCashRegister() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [1046.5, 1318.5, 1567.98].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.07);
+            g.gain.setValueAtTime(0.14, now + i * 0.07);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.25);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now + i * 0.07);
+            osc.stop(now + i * 0.07 + 0.26);
+        });
+    }
+
+    playCrash() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(115, now);
+        osc.frequency.exponentialRampToValueAtTime(22, now + 0.45);
+        g.gain.setValueAtTime(0.3, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.48);
+    }
+}
+
+// ==========================================
+// 4. PROCEDURAL TEXTURE GENERATORS
+// ==========================================
+function createRoadTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#23272f';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 6500; i++) {
+        const shade = 28 + Math.floor(Math.random() * 22);
+        ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 6})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+
+    // Outer white lines
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(10, 0, 8, 512);
+    ctx.fillRect(494, 0, 8, 512);
+
+    // Center Double Yellow Lines
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(250, 0, 4, 512);
+    ctx.fillRect(258, 0, 4, 512);
+
+    // Dashed Lane Dividers
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    for (let y = 20; y < 512; y += 128) {
+        ctx.fillRect(130, y, 5, 64);
+        ctx.fillRect(377, y, 5, 64);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function createBusSideTexture(paintSpec, routeNum = '177', routeTitle = '177 කඩුවෙල - කොල්ලුපිටිය') {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+
+    // Primary Body Paint
+    ctx.fillStyle = paintSpec.primary;
+    ctx.fillRect(0, 0, 1024, 256);
+
+    // Dynamic Racing Swooshes
+    ctx.fillStyle = paintSpec.stripe1;
+    ctx.beginPath();
+    ctx.moveTo(0, 152);
+    ctx.lineTo(1024, 118);
+    ctx.lineTo(1024, 192);
+    ctx.lineTo(0, 214);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = paintSpec.stripe2;
+    ctx.beginPath();
+    ctx.moveTo(0, 184);
+    ctx.lineTo(1024, 152);
+    ctx.lineTo(1024, 224);
+    ctx.lineTo(0, 240);
+    ctx.closePath();
+    ctx.fill();
+
+    // Chrome Skirting
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 240, 1024, 16);
+
+    // Passenger Windows
+    for (let x = 140; x < 920; x += 96) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x, 32, 82, 78);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, 32, 82, 78);
+
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.25)';
+        ctx.beginPath();
+        ctx.moveTo(x + 8, 36);
+        ctx.lineTo(x + 35, 36);
+        ctx.lineTo(x + 15, 106);
+        ctx.lineTo(x + 4, 106);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Route Title on Side
+    const textColor = (paintSpec.id === 'paint_white_ac') ? '#0f172a' : '#fef08a';
+    ctx.fillStyle = textColor;
+    ctx.font = '900 26px "Noto Sans Sinhala", sans-serif';
+    ctx.fillText(routeTitle, 240, 168);
+
+    ctx.fillStyle = (paintSpec.id === 'paint_white_ac') ? '#1e3a8a' : '#ffffff';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(`LANKA VIP EXPRESS • WP NC-${routeNum}0`, 670, 166);
+
+    // Sri Lankan Flag Decal
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(42, 130, 68, 42);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(46, 134, 12, 34);
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(58, 134, 12, 34);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(72, 134, 34, 34);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function createDestinationBoardTexture(routeNum = '177', nameSi = 'කඩුවෙල - කොල්ලුපිටිය', nameEn = 'KADUWELA - KOLLUPITIYA') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 96;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 506, 90);
+
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(12, 14, 96, 68);
+    ctx.fillStyle = '#000000';
+    ctx.font = '900 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(routeNum, 60, 62);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 26px "Noto Sans Sinhala", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(nameSi, 122, 46);
+
+    ctx.fillStyle = '#fb923c';
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText(nameEn.toUpperCase(), 122, 76);
+
+    return new THREE.CanvasTexture(c);
+}
+
+function createMilestoneSignTexture(nameSi, nameEn) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, 244, 116);
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚏 BUS HALT / බස් නැවතුම', 128, 34);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 25px "Noto Sans Sinhala", sans-serif';
+    ctx.fillText(nameSi, 128, 74);
+
+    ctx.fillStyle = '#bfdbfe';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText(nameEn, 128, 104);
+
+    return new THREE.CanvasTexture(c);
+}
+
+// ==========================================
+// 5. THREE.JS SCENE & CURVED/HILLY RIBBON ROAD
+// ==========================================
+const container = document.getElementById('three-canvas-holder');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 450);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+scene.background = new THREE.Color(0xf97316);
+scene.fog = new THREE.FogExp2(0xfb923c, 0.0042);
+
+const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x14532d, 0.72);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfde047, 1.35);
+dirLight.position.set(45, 42, -70);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
+dirLight.shadow.camera.near = 5;
+dirLight.shadow.camera.far = 180;
+const shadowBound = 45;
+dirLight.shadow.camera.left = -shadowBound;
+dirLight.shadow.camera.right = shadowBound;
+dirLight.shadow.camera.top = shadowBound;
+dirLight.shadow.camera.bottom = -shadowBound;
+scene.add(dirLight);
+
+// Dynamic Multi-Segment Curved & Elevated Road Geometry (Updates in real time as you drive!)
+const ROAD_WIDTH = 16;
+const ROAD_SEGMENTS = 90;
+const ROAD_LENGTH = 360;
+const roadTexture = createRoadTexture();
+roadTexture.repeat.set(1, 20);
+
+const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH, 1, ROAD_SEGMENTS);
+roadGeo.rotateX(-Math.PI / 2);
+// Shift so z goes from +25 (behind camera) to -335 (far ahead)
+roadGeo.translate(0, 0, -ROAD_LENGTH / 2 + 25);
+
+const roadMat = new THREE.MeshStandardMaterial({
+    map: roadTexture,
+    roughness: 0.85,
+    metalness: 0.08
+});
+const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+roadMesh.receiveShadow = true;
+scene.add(roadMesh);
+
+// Ground Plane
+const groundGeo = new THREE.PlaneGeometry(520, 520);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.95 });
+const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.position.set(0, -12, -160);
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// Garage Studio Turntable Platform (Shown only in Garage Mode)
+const garagePlatformGroup = new THREE.Group();
+const turntableBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(6.8, 7.2, 0.35, 36),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.25 })
+);
+turntableBase.position.y = -0.18;
+turntableBase.receiveShadow = true;
+const turntableRing = new THREE.Mesh(
+    new THREE.RingGeometry(6.4, 6.75, 48),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+);
+turntableRing.rotation.x = -Math.PI / 2;
+turntableRing.position.y = 0.01;
+garagePlatformGroup.add(turntableBase, turntableRing);
+garagePlatformGroup.visible = false;
+scene.add(garagePlatformGroup);
+
+// ==========================================
+// 6. MATHEMATICAL ROAD CURVE & HILL ELEVATION
+// ==========================================
+let currentLevel = LEVELS[0];
+let worldDistance = 0;
+
+function getRoadCurveOffset(zPos) {
+    // zPos is negative ahead of the bus (0 at bus, -200 ahead)
+    const dist = worldDistance - zPos;
+    const amp = currentLevel.curveAmp;
+    return (Math.sin(dist * 0.013) * 11 + Math.sin(dist * 0.029) * 4.5) * amp;
+}
+
+function getRoadElevation(zPos) {
+    const dist = worldDistance - zPos;
+    const amp = currentLevel.hillAmp;
+    return (Math.sin(dist * 0.017) * 3.2 + Math.cos(dist * 0.031) * 1.4) * amp;
+}
+
+function updateCurvedRoadGeometry() {
+    const pos = roadGeo.attributes.position;
+    const baseCurveX = getRoadCurveOffset(0);
+    const baseElevY = getRoadElevation(0);
+
+    for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        const origX = (i % 2 === 0) ? -ROAD_WIDTH / 2 : ROAD_WIDTH / 2;
+        const curveX = getRoadCurveOffset(z) - baseCurveX;
+        const elevY = getRoadElevation(z) - baseElevY;
+        pos.setX(i, origX + curveX);
+        pos.setY(i, elevY);
+    }
+    pos.needsUpdate = true;
+    roadGeo.computeVertexNormals();
+}
+
+// ==========================================
+// 7. MODIFIABLE 3D PLAYER BUS MODEL
+// ==========================================
+function buildPlayerBus3D() {
+    const busGroup = new THREE.Group();
+
+    const paintSpec = getEquippedSpec('paint');
+    const lightSpec = getEquippedSpec('lights');
+    const wheelSpec = getEquippedSpec('wheels');
+
+    const sideMat = new THREE.MeshStandardMaterial({
+        map: createBusSideTexture(paintSpec),
+        roughness: 0.32,
+        metalness: 0.25
+    });
+    const frontMat = new THREE.MeshStandardMaterial({
+        color: paintSpec.primary,
+        roughness: 0.32,
+        metalness: 0.28
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+        color: paintSpec.roof,
+        roughness: 0.45
+    });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
+
+    // Main Chassis Body
+    const bodyGeo = new THREE.BoxGeometry(2.5, 2.6, 9.2);
+    const bodyMesh = new THREE.Mesh(bodyGeo, [sideMat, sideMat, roofMat, darkMat, frontMat, frontMat]);
+    bodyMesh.position.y = 1.75;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    busGroup.add(bodyMesh);
+
+    // Front & Rear Windshields
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.88 });
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 1.05), glassMat);
+    frontGlass.position.set(0, 2.25, -4.61);
+    frontGlass.rotation.y = Math.PI;
+    busGroup.add(frontGlass);
+
+    const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.85), glassMat);
+    rearGlass.position.set(0, 2.25, 4.61);
+    busGroup.add(rearGlass);
+
+    // Glowing LED Route Destination Board
+    const ledMat = new THREE.MeshBasicMaterial({ map: createDestinationBoardTexture() });
+    const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.38), ledMat);
+    frontBoard.position.set(0, 2.95, -4.62);
+    frontBoard.rotation.y = Math.PI;
+    busGroup.add(frontBoard);
+
+    // Roof Luggage Rack
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+    const rackFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 6.2), chromeMat);
+    rackFrame.position.set(0, 3.12, 0.6);
+    busGroup.add(rackFrame);
+
+    // VIP Roof LED Lightbar & Rear Aerodynamic Spoiler (Upgradeable!)
+    const vipAddonGroup = new THREE.Group();
+    const lightBarHousing = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 0.22), darkMat);
+    lightBarHousing.position.set(0, 3.18, -4.1);
+    const lightBarGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.82, 0.1, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    lightBarGlow.position.set(0, 3.18, -4.22);
+
+    const rearSpoiler = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.55), frontMat);
+    rearSpoiler.position.set(0, 3.22, 4.45);
+    rearSpoiler.rotation.x = 0.22;
+    vipAddonGroup.add(lightBarHousing, lightBarGlow, rearSpoiler);
+    vipAddonGroup.visible = lightSpec.roofBar;
+    busGroup.add(vipAddonGroup);
+
+    // Neon Chassis Underglow Plane (Upgradeable!)
+    const underglowMat = new THREE.MeshBasicMaterial({
+        color: lightSpec.underglow || 0x00ffff,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+    });
+    const underglowMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 9.6), underglowMat);
+    underglowMesh.rotation.x = -Math.PI / 2;
+    underglowMesh.position.y = 0.04;
+    underglowMesh.visible = Boolean(lightSpec.underglow);
+    busGroup.add(underglowMesh);
+
+    // Front Chrome Bumper & Side Mirrors
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.42, 0.35), chromeMat);
+    bumper.position.set(0, 0.65, -4.65);
+    busGroup.add(bumper);
+
+    [-1.42, 1.42].forEach(xSide => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55), chromeMat);
+        arm.rotation.z = Math.PI / 2;
+        arm.position.set(xSide * 0.92, 2.55, -4.45);
+        busGroup.add(arm);
+
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 0.22), darkMat);
+        mirror.position.set(xSide, 2.38, -4.48);
+        busGroup.add(mirror);
+    });
+
+    // Animated Passenger Door (Left side)
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-1.26, 1.55, -3.1);
+    const doorPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 2.1, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.3 })
+    );
+    doorPanel.position.set(0, 0, 0.45);
+    doorPivot.add(doorPanel);
+    busGroup.add(doorPivot);
+
+    // Headlights & Brake Lights
+    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    [-0.88, 0.88].forEach(hx => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.2, 0.08), headLightMat);
+        hl.position.set(hx, 1.02, -4.61);
+        busGroup.add(hl);
+    });
+
+    const brakeMatL = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+    const brakeMatR = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+    const blL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.08), brakeMatL);
+    blL.position.set(-0.85, 1.05, 4.61);
+    const blR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.08), brakeMatR);
+    blR.position.set(0.85, 1.05, 4.61);
+    busGroup.add(blL, blR);
+
+    // 6 Wheels with Upgradeable Alloy Rims
+    const wheels = [];
+    const tireGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 18);
+    tireGeo.rotateZ(Math.PI / 2);
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+    const rimGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.36, 14);
+    rimGeo.rotateZ(Math.PI / 2);
+    const rimMat = new THREE.MeshStandardMaterial({ color: wheelSpec.rimColor, metalness: wheelSpec.metalness, roughness: 0.2 });
+
+    [
+        [-1.18, 0.52, -2.95], [1.18, 0.52, -2.95],
+        [-1.18, 0.52, 2.35],  [1.18, 0.52, 2.35],
+        [-1.18, 0.52, 3.45],  [1.18, 0.52, 3.45]
+    ].forEach(pos => {
+        const wGroup = new THREE.Group();
+        const tire = new THREE.Mesh(tireGeo, tireMat);
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        wGroup.add(tire, rim);
+        wGroup.position.set(...pos);
+        wGroup.castShadow = true;
+        busGroup.add(wGroup);
+        wheels.push(wGroup);
+    });
+
+    return {
+        mesh: busGroup,
+        wheels,
+        doorPivot,
+        brakeMaterials: [brakeMatL, brakeMatR],
+        sideMat,
+        frontMat,
+        roofMat,
+        ledMat,
+        vipAddonGroup,
+        underglowMesh,
+        underglowMat,
+        rimMat
+    };
+}
+
+const playerBus = buildPlayerBus3D();
+scene.add(playerBus.mesh);
+
+function applyBusCustomizationsTo3D(levelObj = currentLevel) {
+    const paintSpec = getEquippedSpec('paint');
+    const lightSpec = getEquippedSpec('lights');
+    const wheelSpec = getEquippedSpec('wheels');
+
+    const routeNum = levelObj ? levelObj.routeNum : '177';
+    const routeTitle = levelObj ? `${levelObj.routeNum} ${levelObj.nameSi}` : '177 කඩුවෙල - කොල්ලුපිටිය';
+    const routeEn = levelObj ? `${levelObj.startTown} - ${levelObj.endTown}` : 'KADUWELA - KOLLUPITIYA';
+
+    playerBus.sideMat.map = createBusSideTexture(paintSpec, routeNum, routeTitle);
+    playerBus.sideMat.needsUpdate = true;
+
+    playerBus.frontMat.color.set(paintSpec.primary);
+    playerBus.roofMat.color.set(paintSpec.roof);
+
+    playerBus.ledMat.map = createDestinationBoardTexture(routeNum, levelObj ? levelObj.nameSi : 'කඩුවෙල - කොල්ලුපිටිය', routeEn);
+    playerBus.ledMat.needsUpdate = true;
+
+    playerBus.vipAddonGroup.visible = lightSpec.roofBar;
+    if (lightSpec.underglow) {
+        playerBus.underglowMesh.visible = true;
+        playerBus.underglowMat.color.setHex(lightSpec.underglow);
+    } else {
+        playerBus.underglowMesh.visible = false;
+    }
+
+    playerBus.rimMat.color.setHex(wheelSpec.rimColor);
+    playerBus.rimMat.metalness = wheelSpec.metalness;
+}
+
+// ==========================================
+// 8. REALISTIC MULTI-PART 3D SRI LANKAN VEHICLES
+// ==========================================
+function buildTukTuk3D(colorHex) {
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.2 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 });
+
+    // Bajaj RE Rear Passenger Cabin
+    const rearBody = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.72, 1.45), bodyMat);
+    rearBody.position.set(0, 0.58, 0.38);
+    rearBody.castShadow = true;
+    group.add(rearBody);
+
+    // Sloped Front Nose & Mudguard
+    const frontCowling = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.72), bodyMat);
+    frontCowling.position.set(0, 0.56, -0.68);
+    frontCowling.castShadow = true;
+    group.add(frontCowling);
+
+    const frontFender = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.55), bodyMat);
+    frontFender.position.set(0, 0.44, -1.08);
+    group.add(frontFender);
+
+    // Curved Black Rexine Canopy Roof
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.78, 1.75), canopyMat);
+    canopy.position.set(0, 1.32, 0.22);
+    canopy.castShadow = true;
+    group.add(canopy);
+
+    // Triangular Windshield Frame + Glass
+    const windshield = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.92, 0.62),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.1, metalness: 0.7 })
+    );
+    windshield.position.set(0, 1.28, -0.67);
+    windshield.rotation.y = Math.PI;
+    windshield.rotation.x = -0.15;
+    group.add(windshield);
+
+    // Single Front Headlight
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(0, 0.72, -1.05);
+    group.add(hl);
+
+    // 3 Wheels (1 Front + 2 Rear)
+    const wheelGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.18, 12);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x09090b });
+    [[0, 0.25, -1.05], [-0.64, 0.25, 0.78], [0.64, 0.25, 0.78]].forEach(p => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(...p);
+        group.add(w);
+    });
+
+    // Rear Mudflap & Taillights
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    [-0.45, 0.45].forEach(tx => {
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.05), tailMat);
+        tl.position.set(tx, 0.62, 1.12);
+        group.add(tl);
+    });
+
+    return group;
+}
+
+function buildToyotaKDHVan3D(colorHex) {
+    const group = new THREE.Group();
+    const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 });
+
+    // Iconic Boxy KDH / HiAce Body
+    const mainBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 1.62, 4.65), paintMat);
+    mainBody.position.y = 1.05;
+    mainBody.castShadow = true;
+    group.add(mainBody);
+
+    // Sloped Front Windshield & Side Tinted Glass Band
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.75), glassMat);
+    frontGlass.position.set(0, 1.42, -2.34);
+    frontGlass.rotation.y = Math.PI;
+    frontGlass.rotation.x = -0.18;
+    group.add(frontGlass);
+
+    [-0.97, 0.97].forEach(sx => {
+        const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), glassMat);
+        sideGlass.position.set(sx, 1.38, 0.25);
+        sideGlass.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        group.add(sideGlass);
+    });
+
+    // Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+    [[-0.88, 0.36, -1.45], [0.88, 0.36, -1.45], [-0.88, 0.36, 1.45], [0.88, 0.36, 1.45]].forEach(p => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(...p);
+        group.add(w);
+    });
+
+    return group;
+}
+
+function buildSedanCar3D(colorHex) {
+    const group = new THREE.Group();
+    const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.25, metalness: 0.4 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.85 });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.64, 4.15), paintMat);
+    chassis.position.y = 0.56;
+    chassis.castShadow = true;
+    group.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.56, 2.15), cabinMat);
+    cabin.position.set(0, 1.14, 0.12);
+    cabin.castShadow = true;
+    group.add(cabin);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+    [[-0.86, 0.33, -1.28], [0.86, 0.33, -1.28], [-0.86, 0.33, 1.28], [0.86, 0.33, 1.28]].forEach(p => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(...p);
+        group.add(w);
+    });
+
+    return group;
+}
+
+function buildTataLorry3D() {
+    const group = new THREE.Group();
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 });
+
+    // Cab-over front
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.25, 2.15, 2.1), cabMat);
+    cab.position.set(0, 1.45, -2.35);
+    cab.castShadow = true;
+    group.add(cab);
+
+    // Colorful Sri Lankan Wooden Cargo Bed
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.85, 4.6), woodMat);
+    bed.position.set(0, 1.55, 1.05);
+    bed.castShadow = true;
+    group.add(bed);
+
+    const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(2.38, 0.35, 4.64),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+    );
+    stripe.position.set(0, 1.55, 1.05);
+    group.add(stripe);
+
+    return group;
+}
+
+// ==========================================
+// 9. BIOME SCENERY (URBAN PALMS vs NUWARA ELIYA TEA & WATERFALLS)
+// ==========================================
+function buildCoconutTree3D() {
+    const tree = new THREE.Group();
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7, side: THREE.DoubleSide });
+
+    const height = 7.5 + Math.random() * 3.5;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, height, 7), trunkMat);
+    trunk.position.y = height / 2;
+    trunk.rotation.z = (Math.random() - 0.5) * 0.14;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const crown = new THREE.Group();
+    crown.position.y = height;
+    for (let i = 0; i < 8; i++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.75, 3.6, 4), leafMat);
+        frond.rotation.z = Math.PI / 2.4;
+        frond.rotation.y = (i / 8) * Math.PI * 2;
+        frond.position.set(Math.cos((i / 8) * Math.PI * 2) * 1.4, -0.3, Math.sin((i / 8) * Math.PI * 2) * 1.4);
+        crown.add(frond);
+    }
+    tree.add(crown);
+    return tree;
+}
+
+function buildTeaBushCluster3D() {
+    const group = new THREE.Group();
+    const teaGreenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+    const deepGreenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
+
+    // Terraced Tea Bushes (Nuwara Eliya Tea Estate Rows)
+    for (let r = 0; r < 3; r++) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 1), r % 2 === 0 ? teaGreenMat : deepGreenMat);
+        bush.scale.set(1.6, 0.75, 1.3);
+        bush.position.set((r - 1) * 2.4, 0.75 + r * 0.35, (Math.random() - 0.5) * 1.5);
+        bush.castShadow = true;
+        group.add(bush);
+    }
+
+    // Tall Pine / Cypress Tree beside tea estate
+    if (Math.random() > 0.35) {
+        const pineTrunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.2, 0.35, 9, 6),
+            new THREE.MeshStandardMaterial({ color: 0x451a03 })
+        );
+        pineTrunk.position.set(2.5, 4.5, 0);
+        const pineCrown = new THREE.Mesh(
+            new THREE.ConeGeometry(2.1, 7.5, 7),
+            new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.8 })
+        );
+        pineCrown.position.set(2.5, 7.2, 0);
+        pineCrown.castShadow = true;
+        group.add(pineTrunk, pineCrown);
+    }
+
+    return group;
+}
+
+function buildMountainWaterfall3D() {
+    const group = new THREE.Group();
+    // Cliff Rock
+    const rock = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 22, 12),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95 })
+    );
+    rock.position.set(18, 9, 0);
+    group.add(rock);
+
+    // Cascading Blue/White Waterfall Ribbon
+    const water = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 21),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    water.position.set(13.8, 9.5, 0);
+    water.rotation.y = -Math.PI / 2;
+    group.add(water);
+
+    return group;
+}
+
+function buildSriLankanShop3D() {
+    const group = new THREE.Group();
+    const wallColors = [0xfef3c7, 0xe0f2fe, 0xfce7f3, 0xdcfce7];
+    const wColor = wallColors[Math.floor(Math.random() * wallColors.length)];
+    const w = 5.5 + Math.random() * 2.5;
+    const h = 4.2 + Math.random() * 2.2;
+
+    const building = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, 5.5),
+        new THREE.MeshStandardMaterial({ color: wColor, roughness: 0.8 })
+    );
+    building.position.y = h / 2;
+    building.castShadow = true;
+    group.add(building);
+
+    const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.5, 0.45, 6.0),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 })
+    );
+    roof.position.y = h + 0.2;
+    group.add(roof);
+    return group;
+}
+
+function buildBusStop3D(stopData) {
+    const group = new THREE.Group();
+
+    const bayMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.36,
+        side: THREE.DoubleSide
+    });
+    const bayMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 13.5), bayMat);
+    bayMesh.rotation.x = -Math.PI / 2;
+    bayMesh.position.set(-5.7, 0.05, 0);
+    group.add(bayMesh);
+
+    const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.25, 2.6, 5.2),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+    );
+    backWall.position.set(-10.6, 1.3, 0);
+    group.add(backWall);
+
+    const shelterRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 0.22, 5.6),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+    );
+    shelterRoof.position.set(-9.8, 2.65, 0);
+    group.add(shelterRoof);
+
+    const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 1.35, 2.7),
+        new THREE.MeshBasicMaterial({ map: createMilestoneSignTexture(stopData.si, stopData.en) })
+    );
+    signBoard.position.set(-9.4, 2.4, -3.8);
+    signBoard.rotation.y = Math.PI / 2.2;
+    group.add(signBoard);
+
+    const passengers = [];
+    const shirtColors = [0x38bdf8, 0xfacc15, 0xf472b6, 0x4ade80, 0xfb923c];
+    const count = 4 + Math.floor(Math.random() * 3);
+
+    for (let i = 0; i < count; i++) {
+        const pGroup = new THREE.Group();
+        const shirt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.26, 0.95, 8),
+            new THREE.MeshStandardMaterial({ color: shirtColors[i % shirtColors.length] })
+        );
+        shirt.position.y = 0.75;
+        const head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.2, 10, 10),
+            new THREE.MeshStandardMaterial({ color: 0x92400e })
+        );
+        head.position.y = 1.42;
+        pGroup.add(shirt, head);
+        pGroup.position.set(-9.2 + (Math.random() - 0.5) * 0.5, 0, -1.8 + i * 0.85);
+        group.add(pGroup);
+        passengers.push(pGroup);
+    }
+
+    return { group, bayMat, passengers };
+}
+
+// ==========================================
+// 10. GAME STATE, MODES (MENU / GARAGE / DRIVE)
+// ==========================================
+const audio = new SriLankaBusAudio();
+const CAMERA_MODES = ['CHASE', 'COCKPIT', 'CINEMATIC'];
+
+const game = {
+    mode: 'MENU', // 'MENU' | 'GARAGE' | 'DRIVING'
+    tripEarnings: 0,
+    passengers: 12,
+    maxPassengers: 54,
+    totalCarried: 12,
+    health: 100,
+    distanceMeters: 0,
+    speed: 0,
+    busOffsetX: -2.2, // Relative to road centerline
+    steerAngle: 0,
+    doorOpen: false,
+    doorAnim: 0,
+    boardingProgress: 0,
+    cameraModeIdx: 0,
+    screenShake: 0,
+    keys: { up: false, down: false, left: false, right: false },
+    traffic: [],
+    busStops: [],
+    scenery: [],
+    nextStopDist: 300,
+    stopCounter: 0,
+    garageYaw: 0.65,
+    garagePitch: 0.22,
+    isDraggingGarage: false,
+    lastPointerX: 0,
+    lastPointerY: 0
+};
+
+function applyLevelEnvironment(levelObj) {
+    currentLevel = levelObj;
+    scene.background.setHex(levelObj.skyColor);
+    scene.fog.color.setHex(levelObj.fogColor);
+    scene.fog.density = levelObj.fogDensity;
+    groundMat.color.setHex(levelObj.groundColor);
+    applyBusCustomizationsTo3D(levelObj);
+}
+
+function populateBiomeScenery() {
+    game.scenery.forEach(s => scene.remove(s));
+    game.scenery = [];
+
+    for (let z = 30; z > -320; z -= 18) {
+        [-13.5 - Math.random() * 10, 13.5 + Math.random() * 10].forEach(sideOffset => {
+            let obj;
+            if (currentLevel.biome === 'nuwaraeliya') {
+                if (sideOffset > 0 && Math.random() < 0.12) {
+                    obj = buildMountainWaterfall3D();
+                } else {
+                    obj = buildTeaBushCluster3D();
+                }
+            } else if (currentLevel.biome === 'kandy') {
+                obj = Math.random() > 0.45 ? buildTeaBushCluster3D() : buildSriLankanShop3D();
+            } else {
+                obj = Math.random() > 0.35 ? buildCoconutTree3D() : buildSriLankanShop3D();
+            }
+            obj.userData.sideOffset = sideOffset;
+            obj.position.z = z + (Math.random() - 0.5) * 6;
+            scene.add(obj);
+            game.scenery.push(obj);
+        });
+    }
+    alignSceneryToRoad();
+}
+
+function alignSceneryToRoad() {
+    const baseCurveX = getRoadCurveOffset(0);
+    const baseElevY = getRoadElevation(0);
+
+    game.scenery.forEach(obj => {
+        const z = obj.position.z;
+        obj.position.x = obj.userData.sideOffset + (getRoadCurveOffset(z) - baseCurveX);
+        obj.position.y = (getRoadElevation(z) - baseElevY) - 0.2;
+    });
+}
+
+function showToast(msg, colorClass = 'text-yellow-300 border-yellow-400/50') {
+    const feed = document.getElementById('toast-feed');
+    const el = document.createElement('div');
+    el.className = `glass-panel border ${colorClass} px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-lg transition-all duration-300`;
+    el.textContent = msg;
+    feed.appendChild(el);
+    setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+    }, 2400);
+}
+
+// ==========================================
+// 11. UI RENDERERS: MAIN MENU & 3D GARAGE
+// ==========================================
+function renderMainMenu() {
+    document.getElementById('menu-money').textContent = `Rs. ${playerSave.money.toLocaleString()}`;
+    const container = document.getElementById('level-cards-container');
+    container.innerHTML = '';
+
+    LEVELS.forEach(lvl => {
+        const isUnlocked = lvl.id <= playerSave.unlockedLevel;
+        const card = document.createElement('div');
+        card.className = `glass-panel rounded-3xl p-4 sm:p-5 border-2 flex flex-col justify-between transition transform ${
+            isUnlocked ? 'border-yellow-400/70 hover:scale-[1.02]' : 'border-white/15 opacity-85'
+        }`;
+
+        const badgeColor = lvl.id === 1 ? 'bg-amber-500' : (lvl.id === 2 ? 'bg-sky-500' : 'bg-emerald-500');
+
+        card.innerHTML = `
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="${badgeColor} text-black font-black text-xs px-3 py-0.5 rounded-full">LEVEL ${lvl.id} • ROUTE ${lvl.routeNum}</span>
+                    <span class="text-xs font-bold ${isUnlocked ? 'text-emerald-400' : 'text-red-400'}">
+                        ${isUnlocked ? '🔓 UNLOCKED' : `🔒 Rs. ${lvl.unlockCost}`}
+                    </span>
+                </div>
+                <h3 class="text-base sm:text-lg font-black text-white mb-0.5">${lvl.nameSi}</h3>
+                <div class="text-[11px] font-bold text-amber-300 mb-2">${lvl.nameEn}</div>
+                <p class="text-xs text-gray-300 leading-relaxed mb-4">${lvl.descSi}</p>
+            </div>
+            <div>
+                ${
+                    isUnlocked
+                        ? `<button data-level="${lvl.id}" class="btn-play-level w-full py-3 rounded-2xl bg-gradient-to-r from-yellow-400 to-orange-500 hover:brightness-110 text-black font-black text-sm shadow-lg cursor-pointer">
+                            ධාවනය කරන්න (PLAY LEVEL ${lvl.id}) 🚌
+                           </button>`
+                        : `<button data-unlock="${lvl.id}" class="btn-unlock-level w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-black font-black text-sm shadow-lg cursor-pointer">
+                            🔓 UNLOCK (Rs. ${lvl.unlockCost})
+                           </button>`
+                }
+            </div>
+        `;
+        container.appendChild(card);
+    });
+
+    // Bind Play Level Buttons
+    document.querySelectorAll('.btn-play-level').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const lvlId = parseInt(btn.getAttribute('data-level'), 10);
+            const chosen = LEVELS.find(l => l.id === lvlId) || LEVELS[0];
+            startDrivingLevel(chosen);
+        });
+    });
+
+    // Bind Unlock Level Buttons
+    document.querySelectorAll('.btn-unlock-level').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const lvlId = parseInt(btn.getAttribute('data-unlock'), 10);
+            const chosen = LEVELS.find(l => l.id === lvlId);
+            if (!chosen) return;
+            if (playerSave.money >= chosen.unlockCost) {
+                playerSave.money -= chosen.unlockCost;
+                playerSave.unlockedLevel = Math.max(playerSave.unlockedLevel, chosen.id);
+                saveProgress();
+                audio.playCashRegister();
+                renderMainMenu();
+            } else {
+                btn.textContent = `❌ මුදල් මදි! (Need Rs. ${chosen.unlockCost})`;
+                setTimeout(() => renderMainMenu(), 1400);
+            }
+        });
+    });
+}
+
+let activeGarageTab = 'paint';
+
+function openGarageMode() {
+    game.mode = 'GARAGE';
+    audio.updateEngine(0, false);
+
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('driving-hud').classList.add('hidden');
+    document.getElementById('end-modal').classList.add('hidden');
+    document.getElementById('garage-ui').classList.remove('hidden');
+
+    // Hide road/traffic & show Studio Turntable
+    roadMesh.visible = false;
+    groundMesh.visible = false;
+    game.scenery.forEach(s => { s.visible = false; });
+    game.traffic.forEach(v => { v.mesh.visible = false; });
+    game.busStops.forEach(s => { s.group.visible = false; });
+    garagePlatformGroup.visible = true;
+
+    scene.background.setHex(0x0f172a);
+    scene.fog.density = 0.001;
+
+    playerBus.mesh.position.set(0, 0, 0);
+    playerBus.mesh.rotation.set(0, 0, 0);
+    applyBusCustomizationsTo3D(currentLevel);
+
+    renderGarageItems();
+}
+
+function closeGarageMode() {
+    game.mode = 'MENU';
+    garagePlatformGroup.visible = false;
+    roadMesh.visible = true;
+    groundMesh.visible = true;
+    game.scenery.forEach(s => { s.visible = true; });
+
+    applyLevelEnvironment(currentLevel);
+    document.getElementById('garage-ui').classList.add('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+    renderMainMenu();
+}
+
+function renderGarageItems() {
+    document.getElementById('garage-money').textContent = playerSave.money.toLocaleString();
+    const list = document.getElementById('garage-items-list');
+    list.innerHTML = '';
+
+    const items = GARAGE_CATALOG[activeGarageTab] || [];
+    items.forEach(item => {
+        const isOwned = playerSave.ownedItems.includes(item.id);
+        const isEquipped = playerSave.equipped[activeGarageTab] === item.id;
+
+        const row = document.createElement('div');
+        row.className = `p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+            isEquipped ? 'bg-yellow-400/15 border-yellow-400' : 'bg-black/50 border-white/10'
+        }`;
+
+        let swatchHtml = '';
+        if (item.primary) {
+            swatchHtml = `<span class="w-6 h-6 rounded-full border border-white/40 inline-block shrink-0" style="background: linear-gradient(135deg, ${item.primary} 50%, ${item.stripe1} 50%);"></span>`;
+        }
+
+        row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+                ${swatchHtml}
+                <div class="truncate">
+                    <div class="text-xs sm:text-sm font-bold text-white truncate">${item.name}</div>
+                    <div class="text-[11px] font-bold ${isOwned ? 'text-emerald-400' : 'text-amber-300'}">
+                        ${isOwned ? '✓ මිලදී ගෙන ඇත (Owned)' : `Rs. ${item.price}`}
+                    </div>
+                </div>
+            </div>
+            <button data-id="${item.id}" class="garage-action-btn shrink-0 px-3 py-1.5 rounded-xl font-black text-xs cursor-pointer transition active:scale-95 ${
+                isEquipped
+                    ? 'bg-emerald-500 text-black'
+                    : isOwned
+                        ? 'bg-sky-500 text-white'
+                        : 'bg-yellow-400 text-black'
+            }">
+                ${isEquipped ? 'EQUIPPED' : isOwned ? 'EQUIP' : `BUY`}
+            </button>
+        `;
+        list.appendChild(row);
+    });
+
+    document.querySelectorAll('.garage-action-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-id');
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            if (playerSave.ownedItems.includes(id)) {
+                playerSave.equipped[activeGarageTab] = id;
+                saveProgress();
+                applyBusCustomizationsTo3D(currentLevel);
+                renderGarageItems();
+            } else if (playerSave.money >= item.price) {
+                playerSave.money -= item.price;
+                playerSave.ownedItems.push(id);
+                playerSave.equipped[activeGarageTab] = id;
+                saveProgress();
+                audio.playCashRegister();
+                applyBusCustomizationsTo3D(currentLevel);
+                renderGarageItems();
+            } else {
+                btn.textContent = 'මුදල් මදි!';
+                btn.classList.add('bg-red-500', 'text-white');
+                setTimeout(() => renderGarageItems(), 1000);
+            }
+        });
+    });
+}
+
+// ==========================================
+// 12. DRIVING GAMEPLAY & TRAFFIC SIMULATION
+// ==========================================
+function startDrivingLevel(levelObj) {
+    audio.init();
+    applyLevelEnvironment(levelObj);
+
+    // Clear old traffic & stops
+    game.traffic.forEach(v => scene.remove(v.mesh));
+    game.busStops.forEach(s => scene.remove(s.group));
+    game.traffic = [];
+    game.busStops = [];
+
+    game.mode = 'DRIVING';
+    game.tripEarnings = 0;
+    game.passengers = 12;
+    game.totalCarried = 12;
+    game.health = 100;
+    game.distanceMeters = 0;
+    worldDistance = 0;
+    game.speed = 0;
+    game.busOffsetX = -2.2;
+    game.steerAngle = 0;
+    game.doorOpen = false;
+    game.doorAnim = 0;
+    game.boardingProgress = 0;
+    game.nextStopDist = 260;
+    game.stopCounter = 0;
+
+    roadMesh.visible = true;
+    groundMesh.visible = true;
+    garagePlatformGroup.visible = false;
+
+    updateCurvedRoadGeometry();
+    populateBiomeScenery();
+    spawnNextBusStop();
+
+    playerBus.mesh.position.set(game.busOffsetX, 0, 0);
+    playerBus.mesh.rotation.set(0, 0, 0);
+
+    // Update HUD Headers for Selected Route
+    document.getElementById('hud-route-num').textContent = levelObj.routeNum;
+    document.getElementById('hud-route-si').textContent = levelObj.nameSi;
+    document.getElementById('hud-route-en').textContent = `LEVEL ${levelObj.id} • ${levelObj.nameEn.toUpperCase()}`;
+    document.getElementById('hud-start-town').textContent = levelObj.startTown;
+    document.getElementById('hud-end-town').textContent = levelObj.endTown;
+    document.getElementById('door-indicator').textContent = '🚪 CLOSED';
+
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('garage-ui').classList.add('hidden');
+    document.getElementById('end-modal').classList.add('hidden');
+    document.getElementById('driving-hud').classList.remove('hidden');
+
+    updateHUD();
+}
+
+function spawnTrafficVehicle() {
+    const lanes = [-5.6, -2.0, 2.0, 5.6];
+    const laneIdx = Math.floor(Math.random() * 4);
+    const laneOffsetX = lanes[laneIdx];
+    const sameDir = laneIdx < 2;
+    const spawnZ = -230;
+
+    if (game.traffic.some(v => Math.abs(v.z - spawnZ) < 28 && Math.abs(v.laneOffsetX - laneOffsetX) < 2.2)) {
+        return;
+    }
+
+    const r = Math.random();
+    let mesh, speed, halfW, halfL, type;
+
+    if (r < 0.36) {
+        // Bajaj RE Tuk-Tuk
+        const colors = [0x16a34a, 0xdc2626, 0x2563eb, 0xeab308];
+        mesh = buildTukTuk3D(colors[Math.floor(Math.random() * colors.length)]);
+        speed = sameDir ? (10 + Math.random() * 4) : -(10.5 + Math.random() * 4);
+        halfW = 0.72;
+        halfL = 1.25;
+        type = 'tuktuk';
+    } else if (r < 0.62) {
+        // Toyota HiAce / KDH Van
+        const colors = [0xf8fafc, 0x94a3b8, 0x1e293b];
+        mesh = buildToyotaKDHVan3D(colors[Math.floor(Math.random() * colors.length)]);
+        speed = sameDir ? (13 + Math.random() * 4.5) : -(13.5 + Math.random() * 4.5);
+        halfW = 0.98;
+        halfL = 2.3;
+        type = 'van';
+    } else if (r < 0.85) {
+        // Sedan / Car
+        const colors = [0xf8fafc, 0x0284c7, 0xb91c1c, 0x334155];
+        mesh = buildSedanCar3D(colors[Math.floor(Math.random() * colors.length)]);
+        speed = sameDir ? (13.5 + Math.random() * 5) : -(14 + Math.random() * 5);
+        halfW = 0.94;
+        halfL = 2.05;
+        type = 'car';
+    } else {
+        // Tata Lorry / Truck
+        mesh = buildTataLorry3D();
+        speed = sameDir ? (10.5 + Math.random() * 3.5) : -(11 + Math.random() * 3.5);
+        halfW = 1.2;
+        halfL = 3.4;
+        type = 'lorry';
+    }
+
+    if (!sameDir) mesh.rotation.y = Math.PI;
+    scene.add(mesh);
+
+    game.traffic.push({
+        mesh,
+        z: spawnZ,
+        laneOffsetX,
+        targetOffsetX: laneOffsetX,
+        speed,
+        sameDir,
+        halfW,
+        halfL,
+        type,
+        honked: false
+    });
+}
+
+function spawnNextBusStop() {
+    const stops = currentLevel.stops;
+    const stopInfo = stops[game.stopCounter % stops.length];
+    game.stopCounter++;
+
+    const built = buildBusStop3D(stopInfo);
+    scene.add(built.group);
+
+    game.busStops.push({
+        ...built,
+        z: -220,
+        info: stopInfo,
+        completed: false
+    });
+}
+
+function triggerMusicalHorn() {
+    if (game.mode !== 'DRIVING') return;
+    audio.playMusicalHorn();
+
+    let cleared = 0;
+    game.traffic.forEach(v => {
+        const dz = Math.abs(v.z);
+        const dx = Math.abs(v.laneOffsetX - game.busOffsetX);
+        if (dz < 65 && dx < 6.5 && !v.honked) {
+            v.honked = true;
+            cleared++;
+            v.targetOffsetX += v.sameDir ? -1.15 : 1.15;
+        }
+    });
+
+    if (cleared > 0) {
+        const bonus = cleared * 35;
+        playerSave.money += bonus;
+        game.tripEarnings += bonus;
+        saveProgress();
+        showToast(`📯 හෝන් බෝනස්! වාහන ${cleared}ක් ඉඩ දුන්නා (+Rs. ${bonus})`, 'text-amber-300 border-amber-400');
+    }
+}
+
+function toggleBusDoor() {
+    if (game.mode !== 'DRIVING') return;
+    if (!game.doorOpen && Math.abs(game.speed) > 2.2) {
+        showToast('⚠️ දොර විවෘත කිරීමට පෙර බස් රථය නවත්වන්න!', 'text-red-300 border-red-400');
+        return;
+    }
+    game.doorOpen = !game.doorOpen;
+    audio.playDoorPneumatic();
+
+    const ind = document.getElementById('door-indicator');
+    if (game.doorOpen) {
+        ind.textContent = '🚪 OPEN';
+        ind.className = 'px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-300 border border-emerald-400 font-bold';
+    } else {
+        ind.textContent = '🚪 CLOSED';
+        ind.className = 'px-2 py-0.5 rounded bg-red-500/30 text-red-300 border border-red-500/40 font-bold';
+    }
+}
+
+function cycleCamera() {
+    game.cameraModeIdx = (game.cameraModeIdx + 1) % CAMERA_MODES.length;
+    document.getElementById('cam-label').textContent = CAMERA_MODES[game.cameraModeIdx];
+    showToast(`🎥 Camera: ${CAMERA_MODES[game.cameraModeIdx]} VIEW`, 'text-sky-300 border-sky-400/50');
+}
+
+function finishDrivingRun(won, title, subtitle) {
+    game.mode = 'ENDED';
+    audio.updateEngine(0, false);
+    if (!won) audio.playCrash();
+
+    if (won && currentLevel.id === playerSave.unlockedLevel && currentLevel.id < LEVELS.length) {
+        playerSave.unlockedLevel = currentLevel.id + 1;
+        saveProgress();
+    }
+
+    document.getElementById('driving-hud').classList.add('hidden');
+    const modal = document.getElementById('end-modal');
+    document.getElementById('end-icon').textContent = won ? '🏆🚌' : '💥🚌';
+    document.getElementById('end-title').textContent = title;
+    document.getElementById('end-title').className = won ? 'text-2xl font-black text-emerald-400 mb-1' : 'text-2xl font-black text-red-400 mb-1';
+    document.getElementById('end-subtitle').textContent = subtitle;
+    document.getElementById('end-trip-money').textContent = `+Rs. ${game.tripEarnings.toLocaleString()}`;
+    document.getElementById('end-total-money').textContent = `Rs. ${playerSave.money.toLocaleString()}`;
+    document.getElementById('end-passengers').textContent = game.totalCarried;
+    modal.classList.remove('hidden');
+}
+
+// ==========================================
+// 13. MAIN SIMULATION UPDATE LOOP
+// ==========================================
+let trafficSpawnTimer = 0;
+
+function updateSimulation(dt) {
+    if (game.mode === 'MENU') {
+        // Scenic live preview background
+        worldDistance += 8 * dt;
+        roadTexture.offset.y -= 8 * dt * 0.05;
+        updateCurvedRoadGeometry();
+        alignSceneryToRoad();
+
+        const t = performance.now() * 0.00035;
+        playerBus.mesh.position.set(-2.2, 0, 0);
+        playerBus.wheels.forEach(w => { w.rotation.x -= (8 * dt) / 0.52; });
+        camera.position.set(Math.sin(t) * 7.5, 4.3, 11.2);
+        camera.lookAt(-1.5, 1.8, -8);
+        return;
+    }
+
+    if (game.mode === 'GARAGE') {
+        // Rotating 3D Turntable Inspection in Garage
+        if (!game.isDraggingGarage) {
+            game.garageYaw += dt * 0.38;
+        }
+        const radius = 10.2;
+        const camX = Math.sin(game.garageYaw) * Math.cos(game.garagePitch) * radius;
+        const camY = Math.max(1.2, Math.sin(game.garagePitch) * radius + 1.5);
+        const camZ = Math.cos(game.garageYaw) * Math.cos(game.garagePitch) * radius;
+        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 10));
+        camera.lookAt(0, 1.65, 0);
+        return;
+    }
+
+    if (game.mode !== 'DRIVING') return;
+
+    // 1. Performance Specs from Garage Upgrades
+    const perfSpec = getEquippedSpec('perf');
+    const maxSpeed = perfSpec.maxSpeed;
+    const accelPower = perfSpec.accel;
+    const brakePower = perfSpec.brake;
+
+    // Slope resistance in Kandy & Nuwara Eliya!
+    const slopeAhead = (getRoadElevation(-12) - getRoadElevation(0)) / 12;
+    const gravityDrag = slopeAhead * 11.5;
+
+    if (game.doorOpen) {
+        game.speed *= Math.pow(0.05, dt);
+        if (Math.abs(game.speed) < 0.1) game.speed = 0;
+    } else if (game.keys.up) {
+        game.speed = Math.min(maxSpeed, game.speed + (accelPower - gravityDrag) * dt);
+    } else if (game.keys.down) {
+        if (game.speed > 1.5 && Math.random() < 0.08) audio.playAirBrake();
+        game.speed = Math.max(-5.0, game.speed - brakePower * dt);
+    } else {
+        game.speed = Math.max(0, game.speed * Math.pow(0.58, dt) - gravityDrag * 0.35 * dt);
+        if (Math.abs(game.speed) < 0.08) game.speed = 0;
+    }
+
+    const brakeGlow = game.keys.down ? 0xff1e1e : 0x7f1d1d;
+    playerBus.brakeMaterials.forEach(m => m.color.setHex(brakeGlow));
+
+    // 2. Steering & Road Curve Tracking
+    const speedFactor = Math.min(1, Math.abs(game.speed) / 4.0) * (game.speed >= 0 ? 1 : -1);
+    const targetSteer = (game.keys.left ? 1 : 0) - (game.keys.right ? 1 : 0);
+    game.steerAngle += (targetSteer * 0.16 - game.steerAngle) * Math.min(1, dt * 10);
+
+    // Road curve pushes bus laterally if player doesn't steer with the bend!
+    const roadCurveShift = getRoadCurveOffset(-game.speed * dt) - getRoadCurveOffset(0);
+    game.busOffsetX -= game.steerAngle * 46 * speedFactor * dt + roadCurveShift;
+    game.busOffsetX = Math.max(-6.8, Math.min(6.8, game.busOffsetX));
+
+    // Bus Pitch on Hills & Roll on Curves
+    const roadPitch = Math.atan2(getRoadElevation(-9) - getRoadElevation(0), 9);
+    playerBus.mesh.position.set(game.busOffsetX, 0, 0);
+    playerBus.mesh.rotation.y = game.steerAngle * 0.65 * speedFactor;
+    playerBus.mesh.rotation.x = roadPitch;
+    playerBus.mesh.rotation.z = -game.steerAngle * 0.18 * speedFactor;
+
+    const wheelSpin = (game.speed * dt) / 0.52;
+    playerBus.wheels.forEach(w => { w.rotation.x -= wheelSpin; });
+
+    const targetDoorAngle = game.doorOpen ? -Math.PI * 0.48 : 0;
+    game.doorAnim += (targetDoorAngle - game.doorAnim) * Math.min(1, dt * 8);
+    playerBus.doorPivot.rotation.y = game.doorAnim;
+
+    // 3. Advance World Distance & Update Curved 3D Road
+    const dz = game.speed * dt;
+    if (dz > 0) {
+        game.distanceMeters += dz;
+        worldDistance += dz;
+    }
+    roadTexture.offset.y -= dz * 0.05;
+    updateCurvedRoadGeometry();
+
+    audio.updateEngine(Math.abs(game.speed) / maxSpeed, true);
+
+    if (game.distanceMeters >= currentLevel.distance) {
+        const completionBonus = currentLevel.id * 350;
+        playerSave.money += completionBonus;
+        game.tripEarnings += completionBonus;
+        saveProgress();
+        finishDrivingRun(
+            true,
+            `LEVEL ${currentLevel.id} සම්පූර්ණයි! 🏆`,
+            `${currentLevel.nameSi} ගමන සාර්ථකව අවසන් කළා! (+Rs. ${completionBonus} Bonus)`
+        );
+        return;
+    }
+
+    // 4. Update Biome Scenery Along Curves & Hills
+    const baseCurveX = getRoadCurveOffset(0);
+    const baseElevY = getRoadElevation(0);
+
+    game.scenery.forEach(obj => {
+        obj.position.z += dz;
+        if (obj.position.z > 28) obj.position.z -= 340;
+        const z = obj.position.z;
+        obj.position.x = obj.userData.sideOffset + (getRoadCurveOffset(z) - baseCurveX);
+        obj.position.y = (getRoadElevation(z) - baseElevY) - 0.2;
+    });
+
+    // 5. Bus Stops & Passenger Boarding
+    if (game.distanceMeters >= game.nextStopDist) {
+        spawnNextBusStop();
+        game.nextStopDist += 580;
+    }
+
+    let approachingStop = false;
+    let inStopZone = false;
+    let activelyBoarding = false;
+
+    game.busStops.forEach(stop => {
+        stop.z += dz;
+        const sz = stop.z;
+        stop.group.position.set(getRoadCurveOffset(sz) - baseCurveX, getRoadElevation(sz) - baseElevY, sz);
+
+        stop.passengers.forEach((p, idx) => {
+            p.position.y = Math.abs(Math.sin(performance.now() * 0.005 + idx)) * 0.08;
+        });
+
+        if (!stop.completed && sz > -65 && sz < 12) {
+            approachingStop = true;
+            document.getElementById('hud-next-stop').textContent = `ඊළඟ: ${stop.info.si}`;
+        }
+
+        if (!stop.completed && game.busOffsetX < -3.3 && Math.abs(sz) < 7.8) {
+            inStopZone = true;
+
+            if (Math.abs(game.speed) < 0.45 && game.doorOpen) {
+                activelyBoarding = true;
+                game.boardingProgress += dt * 0.68;
+
+                stop.passengers.forEach(p => {
+                    p.position.x += (-1.8 - p.position.x) * dt * 2.2;
+                });
+
+                if (game.boardingProgress >= 1.0) {
+                    stop.completed = true;
+                    game.boardingProgress = 0;
+                    stop.bayMat.color.setHex(0x4ade80);
+                    audio.playCashRegister();
+
+                    const boarded = Math.min(stop.passengers.length, game.maxPassengers - game.passengers);
+                    const alighted = Math.min(game.passengers, Math.floor(Math.random() * 4));
+                    game.passengers = Math.max(3, game.passengers - alighted + boarded);
+                    game.totalCarried += boarded;
+
+                    const fareEarned = (boarded + 2) * stop.info.fare;
+                    playerSave.money += fareEarned;
+                    game.tripEarnings += fareEarned;
+                    saveProgress();
+                    game.health = Math.min(100, game.health + 5);
+
+                    stop.passengers.forEach(p => { p.visible = false; });
+                    showToast(`🚏 ${stop.info.si}: මගීන් ${boarded}ක් නැංගා! +Rs. ${fareEarned}`, 'text-emerald-300 border-emerald-400');
+                }
+            }
+        }
+    });
+
+    if (!activelyBoarding) game.boardingProgress = Math.max(0, game.boardingProgress - dt * 1.4);
+
+    game.busStops = game.busStops.filter(s => {
+        if (s.z > 35) {
+            scene.remove(s.group);
+            return false;
+        }
+        return true;
+    });
+
+    const promptBanner = document.getElementById('prompt-banner');
+    const promptText = document.getElementById('prompt-text');
+    const boardingCard = document.getElementById('boarding-card');
+
+    if (inStopZone && !game.doorOpen) {
+        promptBanner.classList.remove('hidden');
+        promptText.textContent = '🚪 දොර විවෘත කිරීමට DOOR (D) ඔබන්න!';
+    } else if (approachingStop && !inStopZone) {
+        promptBanner.classList.remove('hidden');
+        promptText.textContent = '🚏 බස් නැවතුම ළඟයි! වම් පස කහ කොටුවේ නවත්වන්න.';
+    } else {
+        promptBanner.classList.add('hidden');
+    }
+
+    if (activelyBoarding) {
+        boardingCard.classList.remove('hidden');
+        document.getElementById('boarding-progress').style.width = `${Math.min(100, game.boardingProgress * 100)}%`;
+    } else {
+        boardingCard.classList.add('hidden');
+    }
+
+    // 6. Realistic Traffic Movement & Collision along Curved/Hilly Road
+    trafficSpawnTimer += dt;
+    if (trafficSpawnTimer > 1.35) {
+        trafficSpawnTimer = 0;
+        if (game.traffic.length < 10) spawnTrafficVehicle();
+    }
+
+    game.traffic.forEach(v => {
+        const relVz = game.speed - v.speed;
+        v.z += relVz * dt;
+        v.laneOffsetX += (v.targetOffsetX - v.laneOffsetX) * Math.min(1, dt * 4);
+
+        const vz = v.z;
+        const curveX = getRoadCurveOffset(vz) - baseCurveX;
+        const elevY = getRoadElevation(vz) - baseElevY;
+        const pitch = Math.atan2(getRoadElevation(vz - 4) - getRoadElevation(vz), 4);
+
+        v.mesh.position.set(v.laneOffsetX + curveX, elevY, vz);
+        v.mesh.rotation.x = v.sameDir ? pitch : -pitch;
+
+        // Collision Check in Road Coordinates
+        const dx = Math.abs(game.busOffsetX - v.laneOffsetX);
+        const dzCol = Math.abs(0 - vz);
+
+        if (dx < (1.18 + v.halfW) && dzCol < (4.45 + v.halfL)) {
+            audio.playCrash();
+            game.screenShake = 0.65;
+            const dmg = v.type === 'lorry' ? 32 : (v.type === 'van' || v.type === 'car' ? 22 : 16);
+            game.health = Math.max(0, game.health - dmg);
+            game.speed *= 0.3;
+            v.z += (vz < 0 ? -15 : 15);
+            showToast(`💥 වාහනයක ගැටුණා! (-${dmg}% තත්ත්වය)`, 'text-red-300 border-red-500');
+
+            if (game.health <= 0) {
+                finishDrivingRun(false, 'ගමන අවසන්! (BUS WRECKED)', 'මාර්ග අනතුරක් නිසා බස් රථය ධාවනය කළ නොහැක.');
+            }
+        }
+    });
+
+    game.traffic = game.traffic.filter(v => {
+        if (v.z > 38 || v.z < -270) {
+            scene.remove(v.mesh);
+            return false;
+        }
+        return true;
+    });
+
+    updateCamera(dt, baseCurveX, baseElevY);
+    updateHUD();
+}
+
+function updateCamera(dt, baseCurveX, baseElevY) {
+    const mode = CAMERA_MODES[game.cameraModeIdx];
+    let shakeX = 0, shakeY = 0;
+    if (game.screenShake > 0) {
+        shakeX = (Math.random() - 0.5) * game.screenShake;
+        shakeY = (Math.random() - 0.5) * game.screenShake;
+        game.screenShake = Math.max(0, game.screenShake - dt * 2.2);
+    }
+
+    if (mode === 'CHASE') {
+        const targetX = game.busOffsetX * 0.72 + shakeX;
+        const targetY = 4.6 + shakeY;
+        const targetZ = 10.8 + (game.speed / 30) * 1.4;
+        camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), Math.min(1, dt * 8));
+        const lookCurveX = getRoadCurveOffset(-14) - baseCurveX;
+        const lookElevY = getRoadElevation(-14) - baseElevY;
+        camera.lookAt(game.busOffsetX * 0.8 + lookCurveX * 0.6, 1.9 + lookElevY * 0.6, -14);
+    } else if (mode === 'COCKPIT') {
+        camera.position.set(game.busOffsetX + 0.68 + shakeX * 0.3, 2.38 + shakeY * 0.3, -3.95);
+        const lookCurveX = getRoadCurveOffset(-26) - baseCurveX;
+        const lookElevY = getRoadElevation(-26) - baseElevY;
+        camera.lookAt(game.busOffsetX + 0.68 + lookCurveX - game.steerAngle * 8, 2.05 + lookElevY, -26);
+    } else if (mode === 'CINEMATIC') {
+        const t = performance.now() * 0.0006;
+        camera.position.set(game.busOffsetX + Math.sin(t) * 6.5, 3.8, 8.5 + Math.cos(t) * 3);
+        camera.lookAt(game.busOffsetX, 1.8, -6);
+    }
+}
+
+function updateHUD() {
+    document.getElementById('hud-money').textContent = playerSave.money.toLocaleString();
+    document.getElementById('hud-passengers').textContent = `${game.passengers}/${game.maxPassengers}`;
+
+    const kmh = Math.round(Math.abs(game.speed) * 3.6);
+    document.getElementById('hud-speed').textContent = kmh;
+
+    const baseAlt = currentLevel.id === 1 ? 15 : (currentLevel.id === 2 ? 480 : 1860);
+    const liveAlt = Math.round(baseAlt + (game.distanceMeters / currentLevel.distance) * (currentLevel.id * 120));
+    document.getElementById('hud-altitude').textContent = `ALT: ${liveAlt}m`;
+
+    const gear = game.speed < -0.2 ? 'R' : (kmh === 0 ? 'N' : (kmh < 28 ? '1' : kmh < 52 ? '2' : kmh < 78 ? '3' : '4'));
+    document.getElementById('gear-indicator').textContent = gear;
+
+    const pct = Math.min(100, Math.max(3, (game.distanceMeters / currentLevel.distance) * 100));
+    document.getElementById('hud-route-bar').style.width = `${pct}%`;
+
+    const hpBar = document.getElementById('hud-health');
+    hpBar.style.width = `${game.health}%`;
+    hpBar.className = game.health > 55
+        ? 'h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-200'
+        : game.health > 25
+            ? 'h-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-200'
+            : 'h-full bg-gradient-to-r from-red-600 to-rose-500 transition-all duration-200';
+}
+
+// ==========================================
+// 14. EVENT LISTENERS & INPUT BINDINGS
+// ==========================================
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') game.keys.up = true;
+    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') game.keys.down = true;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') game.keys.left = true;
+    if (e.key === 'ArrowRight') game.keys.right = true;
+    if (e.key === 'd' || e.key === 'D') toggleBusDoor();
+    if (e.key === 'h' || e.key === 'H' || e.key === ' ') {
+        if (game.mode === 'DRIVING') {
+            e.preventDefault();
+            triggerMusicalHorn();
+        }
+    }
+    if (e.key === 'c' || e.key === 'C') cycleCamera();
+});
+
+window.addEventListener('keyup', e => {
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') game.keys.up = false;
+    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') game.keys.down = false;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') game.keys.left = false;
+    if (e.key === 'ArrowRight') game.keys.right = false;
+});
+
+function bindTouchHold(id, key) {
+    const el = document.getElementById(id);
+    const down = e => { e.preventDefault(); game.keys[key] = true; el.classList.add('btn-pressed'); };
+    const up = e => { e.preventDefault(); game.keys[key] = false; el.classList.remove('btn-pressed'); };
+    el.addEventListener('mousedown', down);
+    el.addEventListener('mouseup', up);
+    el.addEventListener('mouseleave', up);
+    el.addEventListener('touchstart', down, { passive: false });
+    el.addEventListener('touchend', up);
+    el.addEventListener('touchcancel', up);
+}
+
+bindTouchHold('ctrl-left', 'left');
+bindTouchHold('ctrl-right', 'right');
+bindTouchHold('ctrl-gas', 'up');
+bindTouchHold('ctrl-brake', 'down');
+
+document.getElementById('ctrl-horn').addEventListener('mousedown', e => { e.preventDefault(); triggerMusicalHorn(); });
+document.getElementById('ctrl-horn').addEventListener('touchstart', e => { e.preventDefault(); triggerMusicalHorn(); }, { passive: false });
+document.getElementById('ctrl-door').addEventListener('click', toggleBusDoor);
+document.getElementById('btn-camera').addEventListener('click', cycleCamera);
+
+document.getElementById('btn-sound').addEventListener('click', e => {
+    audio.muted = !audio.muted;
+    e.target.textContent = audio.muted ? '🔇' : '🔊';
+});
+
+document.getElementById('btn-exit-drive').addEventListener('click', () => {
+    game.mode = 'MENU';
+    audio.updateEngine(0, false);
+    document.getElementById('driving-hud').classList.add('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+    renderMainMenu();
+});
+
+// Garage Navigation & Orbit Drag Controls
+document.getElementById('btn-open-garage').addEventListener('click', openGarageMode);
+document.getElementById('btn-close-garage').addEventListener('click', closeGarageMode);
+document.getElementById('btn-end-garage').addEventListener('click', openGarageMode);
+document.getElementById('btn-end-menu').addEventListener('click', () => {
+    document.getElementById('end-modal').classList.add('hidden');
+    closeGarageMode();
+});
+
+document.querySelectorAll('.garage-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.garage-tab').forEach(t => {
+            t.classList.remove('bg-yellow-400', 'text-black');
+            t.classList.add('text-gray-300');
+        });
+        tab.classList.add('bg-yellow-400', 'text-black');
+        tab.classList.remove('text-gray-300');
+        activeGarageTab = tab.getAttribute('data-tab');
+        renderGarageItems();
+    });
+});
+
+// Interactive 360 Turntable Orbit in Garage
+renderer.domElement.addEventListener('pointerdown', e => {
+    if (game.mode === 'GARAGE') {
+        game.isDraggingGarage = true;
+        game.lastPointerX = e.clientX;
+        game.lastPointerY = e.clientY;
+    }
+});
+window.addEventListener('pointermove', e => {
+    if (game.mode === 'GARAGE' && game.isDraggingGarage) {
+        const dx = e.clientX - game.lastPointerX;
+        const dy = e.clientY - game.lastPointerY;
+        game.garageYaw -= dx * 0.008;
+        game.garagePitch = Math.max(0.05, Math.min(0.65, game.garagePitch + dy * 0.006));
+        game.lastPointerX = e.clientX;
+        game.lastPointerY = e.clientY;
+    }
+});
+window.addEventListener('pointerup', () => { game.isDraggingGarage = false; });
+
+// ==========================================
+// 15. RENDER LOOP & BOOTSTRAP
+// ==========================================
+let prevTime = performance.now();
+
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - prevTime) / 1000);
+    prevTime = now;
+
+    updateSimulation(dt);
+    renderer.render(scene, camera);
+}
+
+window.onload = function () {
+    applyLevelEnvironment(LEVELS[0]);
+    updateCurvedRoadGeometry();
+    populateBiomeScenery();
+    renderMainMenu();
+    requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
